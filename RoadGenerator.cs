@@ -1,5 +1,6 @@
 ﻿using ColossalFramework;
 using ColossalFramework.Packaging;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -18,34 +19,43 @@ namespace MyRoadBuilder
                 return "Error: Add at least 1 road component first!";
 
             string key = (cfg.Name ?? "Custom Road").Trim();
-            NetInfo road;
+            string uniqueSuffix = Guid.NewGuid().ToString("N").Substring(0, 6);
+            string internalName = "MRB_" + MakeSafeName(key) + "_" + uniqueSuffix;
 
-            if (!activeCustomRoads.TryGetValue(key, out road) || road == null)
-            {
-                road = CreateRoadPrefab(cfg);
-                if (road == null) return "Error: Could not build road prefab.";
+            NetInfo road = CreateRoadPrefab(cfg, internalName);
+            if (road == null) return "Error: Could not build road prefab.";
 
-                activeCustomRoads[key] = road;
-                road.gameObject.SetActive(false);
-                PrefabCollection<NetInfo>.InitializePrefabs("MyRoadBuilder", new[] { road }, null);
-            }
+            road.gameObject.SetActive(false);
+            PrefabCollection<NetInfo>.InitializePrefabs("MyRoadBuilder", new[] { road }, null);
 
+            activeCustomRoads[key] = road;
             savedRoadConfigs[key] = cfg.Clone();
 
+            EquipCustomRoad(road);
+
+            return "Saved '" + key + "' to My Roads & equipped Road Tool! Click & drag to place.";
+        }
+
+        internal static void EquipCustomRoad(NetInfo road)
+        {
+            if (road == null) return;
             try
             {
                 NetTool tool = ToolsModifierControl.SetTool<NetTool>();
-                if (tool != null) tool.m_prefab = road;
+                if (tool != null)
+                {
+                    tool.m_prefab = road;
+                    tool.m_mode = NetTool.Mode.Straight;
+                    FieldInfo elevField = typeof(NetTool).GetField("m_elevation", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (elevField != null) elevField.SetValue(tool, 0);
+                }
             }
             catch { }
-
-            return "Saved '" + key + "' to My Roads & equipped Road Tool! Click & drag to place.";
         }
 
         public static void DeleteSavedRoadEntry(string key)
         {
             if (string.IsNullOrEmpty(key)) return;
-            // Remove from My Roads library list only (never destroys live Unity NetInfo objects, so zero crashes!)
             savedRoadConfigs.Remove(key);
         }
 
